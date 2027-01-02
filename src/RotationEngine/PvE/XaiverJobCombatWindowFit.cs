@@ -9,6 +9,9 @@ public struct XaiverJobCombatWindowFit
     // to 100% while honoring the user's relative global scale preference.
     public const float FontScale = 100f / 112f;
     public const float ButtonHeightEm = 1.7f;
+    // All jobs share a conservative cap below the measured compact tank
+    // reference; never independently enlarge a shorter job's captions.
+    public const float TankLabelScale = 1.10f;
     public const float CompactWidth = 312f;
     private uint? fittedJob;
     private Vector2 previousMinimum, lastDrawn;
@@ -29,12 +32,12 @@ public struct XaiverJobCombatWindowFit
 
     // One common, undistorted glyph size for the whole grid, constrained by
     // its longest measured text and narrowest native cell. Never resize controls.
-    public static float UniformLabelScale(IEnumerable<(Vector2 Measured, Vector2 Button)> labels, float em)
+    public static float UniformLabelScale(IEnumerable<(Vector2 Measured, Vector2 Button)> labels, float em, float allJobWidth = 0)
     {
-        if (!float.IsFinite(em) || em <= 0) return 0;
+        if (!float.IsFinite(em) || em <= 0 || !float.IsFinite(allJobWidth) || allJobWidth < 0) return 0;
         var horizontalInset = MathF.Max(2, .12f * em);
         var verticalInset = MathF.Max(1, .10f * em);
-        var common = 1.35f;
+        var common = TankLabelScale;
         var count = 0;
         foreach (var (measured, button) in labels)
         {
@@ -45,7 +48,7 @@ public struct XaiverJobCombatWindowFit
             var innerWidth = button.X - 2 * horizontalInset;
             var innerHeight = button.Y - 2 * verticalInset;
             if (innerWidth <= 0 || innerHeight <= 0) return 0;
-            common = MathF.Min(common, MathF.Min(innerWidth / measured.X, innerHeight / measured.Y));
+            common = MathF.Min(common, MathF.Min(innerWidth / MathF.Max(measured.X, allJobWidth), innerHeight / measured.Y));
             count++;
         }
         return count == 0 ? 0 : common;

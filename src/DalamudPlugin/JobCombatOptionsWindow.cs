@@ -110,6 +110,58 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private uint row;
     private readonly List<(string Label, Action Render)> buttons = new();
     private readonly List<(string Label, uint Color, Vector2 Min, Vector2 Max, Vector2 Measured, bool Visible)> frameLabels = new();
+    private static readonly Lazy<string[]> commonCaptions = new(BuildCommonCaptions);
+    private int commonCaptionFont;
+    private float commonCaptionEm, commonCaptionWidth;
+
+    private static string[] BuildCommonCaptions()
+    {
+        // Read only the existing display registry, without invoking renderers
+        // or modifying preferences. Dynamic captions are included explicitly.
+        var captions = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "自動坦克減傷", "群體", "AI：關閉", "AI：只走身位", "AI：完整移動", "AI：無法使用",
+            "劍舞：自動", "劍舞：90", "遠離投盾", "遠離聖靈", "遠離空鳴拳",
+            "安魂祈禱", "絕對統治", "爆發藥", "未習得團減",
+        };
+        foreach (var job in XaiverRoleLab.Jobs)
+        {
+            var registry = new XaiverJobCombatControls(floatingOverlay: true) { row = job.Row };
+            uint[] previousBurst = [];
+            string? previousMitigation = null;
+            for (uint level = 1; level <= 100; level++)
+            {
+                var burst = XaiverSixtySecondBurst.DisplayRows(job.Row, level);
+                var mitigation = XaiverPartyMitigationDisplay.Label(job.Row, level, UiZhTw.Label);
+                captions.Add(mitigation);
+                if (level is 1 or 40 or 70 or 74 or 94 or 100 ||
+                    !burst.SequenceEqual(previousBurst) || mitigation != previousMitigation)
+                {
+                    registry.builtForBurstLevel = level;
+                    registry.BuildButtons(describeOnly: true);
+                    foreach (var button in registry.buttons)
+                        if (button.Label.Length > 0) captions.Add(button.Label);
+                }
+                previousBurst = burst;
+                previousMitigation = mitigation;
+            }
+            foreach (var action in XaiverPartyMitigationPolicy.Actions(job.Row))
+                captions.Add(UiZhTw.Label(action.Name));
+        }
+        return captions.ToArray();
+    }
+
+    private float CommonCaptionWidth(float em)
+    {
+        var font = ImGui.GetFont().GetHashCode();
+        if (font != commonCaptionFont || em != commonCaptionEm || commonCaptionWidth <= 0)
+        {
+            commonCaptionFont = font;
+            commonCaptionEm = em;
+            commonCaptionWidth = commonCaptions.Value.Max(caption => ImGui.CalcTextSize(caption).X);
+        }
+        return commonCaptionWidth;
+    }
     private readonly List<XaiverTimelineJobControls.Descriptor> timelineOptions = new();
 
     internal static IReadOnlyList<XaiverTimelineJobControls.Descriptor> DescribeForTimeline(uint job)
@@ -141,7 +193,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     {
         var widest = 0f;
         foreach (var button in buttons)
-            widest = MathF.Max(widest, ImGui.CalcTextSize(button.Label == "AI身位" ? "AI身位：只走身位" : button.Label).X);
+            widest = MathF.Max(widest, ImGui.CalcTextSize(button.Label == "AI" ? "AI：只走身位" : button.Label == "AI身位" ? "AI身位：只走身位" : button.Label).X);
         return widest;
     }
 
@@ -172,7 +224,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                     XaiverPositionalNeed.Rear => "【背面】",
                     _ => "",
                 };
-                yield return ($"AI身位：{badge}{status}", false, true, direction);
+                yield return ($"AI：{badge}{status}", false, true, direction);
             }
         }
         if (AvailabilityNotice is { } notice) yield return (notice, true, false, XaiverPositionalNeed.None);
@@ -605,7 +657,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Describe(XaiverMeleeQuickOption.Position, "身位提示（固定顯示）", _ => XaiverMeleeQuickOption.Position);
             // The former toggle's cell is intentionally empty in the quick overlay; keep AI in its old third column.
             if (floatingOverlay && !describeOnly) Add("", () => ImGui.TableNextColumn());
-            AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",
+            AddMelee(XaiverMeleeQuickOption.BossModPosition, floatingOverlay ? "AI" : "AI身位",
                 "啟用時使用已選的 BossMod 移動模式。只走身位時，走不到且真北可用才補真北。");
         }
 
@@ -1448,7 +1500,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         // one scale. Actual cell bounds avoid assumptions about table rounding.
         var em = ImGui.GetFontSize();
         var scale = XaiverJobCombatWindowFit.UniformLabelScale(
-            frameLabels.Select(x => (x.Measured, x.Max - x.Min)), em);
+            frameLabels.Select(x => (x.Measured, x.Max - x.Min)), em, CommonCaptionWidth(em));
         if (scale <= 0) return;
         var draw = ImGui.GetWindowDrawList();
         foreach (var item in frameLabels)

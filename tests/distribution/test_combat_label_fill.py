@@ -6,8 +6,12 @@ FIT = (ROOT / "RotationEngine" / "PvE" / "XaiverJobCombatWindowFit.cs").read_tex
 
 class CombatLabelFill(unittest.TestCase):
     def test_measured_label_not_global_or_geometry_scale(self):
-        self.assertIn("UniformLabelScale(IEnumerable<(Vector2 Measured, Vector2 Button)> labels, float em)", FIT)
-        self.assertIn("var common = 1.35f", FIT)
+        self.assertIn("UniformLabelScale(IEnumerable<(Vector2 Measured, Vector2 Button)> labels, float em, float allJobWidth = 0)", FIT)
+        self.assertIn("TankLabelScale = 1.10f", FIT)
+        self.assertIn("var common = TankLabelScale", FIT)
+        self.assertIn("MathF.Max(measured.X, allJobWidth)", FIT)
+        self.assertIn("CommonCaptionWidth(em)", WINDOW)
+        self.assertIn("registry.BuildButtons(describeOnly: true)", WINDOW)
         self.assertNotIn(".78f * button.X", FIT)
         self.assertIn("ButtonHeightEm = 1.7f", FIT)
         button = WINDOW.split("private bool DrawButton(", 1)[1].split("private void ExplainOption(", 1)[0]

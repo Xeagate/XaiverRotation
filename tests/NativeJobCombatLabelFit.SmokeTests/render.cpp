@@ -15,7 +15,7 @@ Grid Draw(bool custom,bool disabled,int theme,int em)
     ImGui::SetWindowFontScale(float(em)/16); // fixture only, actual production scopes managed font
     ImU32 ink=theme%2?IM_COL32(20,20,20,255):IM_COL32(255,255,255,255);
     Grid grid;
-    const char* labels[]={"群體","明鏡止水","武裝解除","AI身位：只走身位","預留3000MP","自動召喚仙女"};
+    const char* labels[]={"群體","明鏡止水","武裝解除","AI：只走身位","預留3000MP","自動召喚仙女"};
     if(ImGui::BeginTable("Grid",3,ImGuiTableFlags_SizingStretchSame)) {
       for(int i=0;i<6;i++){
         bool column=ImGui::TableNextColumn(), off=disabled || i==4;
@@ -32,10 +32,12 @@ Grid Draw(bool custom,bool disabled,int theme,int em)
       ImGui::EndTable();
       auto font=ImGui::GetFontSize();
       if(custom){
-        grid.common=1.35f;
+        grid.common=1.10f;
+        float reference=ImGui::CalcTextSize("自動坦克減傷").x;
+        for(const auto* label: labels)reference=std::max(reference,ImGui::CalcTextSize(label).x);
         for(auto& i:grid.items){
           auto w=i.max.x-i.min.x-2*std::max(2.f,.12f*font),h=i.max.y-i.min.y-2*std::max(1.f,.1f*font);
-          grid.common=std::min(grid.common,std::min(w/i.measure.x,h/i.measure.y));
+          grid.common=std::min(grid.common,std::min(w/std::max(reference,i.measure.x),h/i.measure.y));
         }
         auto* draw=ImGui::GetWindowDrawList();
         for(auto& i:grid.items){

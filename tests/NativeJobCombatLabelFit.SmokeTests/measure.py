@@ -10,10 +10,10 @@ s=(root/'DalamudPlugin/JobCombatOptionsWindow.cs').read_text()
 # Superset of all literal Add* and visible DrawButton labels, including all role branches.
 labels=set(re.findall(r'\bAdd(?:Skills|Option|Preference|Samurai|Melee|Paladin|Gunbreaker|Dancer|Reaper|Viper|[A-Za-z]+)?\([^"\n]*"([^"\n]+)"',s))
 labels.update(re.findall(r'DrawButton\([^,\n]+,\s*"([^"\n]+)"',s))
-labels.update(['群體','AI身位：關閉','AI身位：只走身位','AI身位：完整移動','AI身位：無法使用',
+labels.update(['群體','AI：關閉','AI：只走身位','AI：完整移動','AI：無法使用',
  '劍舞：自動','劍舞：50','劍舞：60','劍舞：70','劍舞：80','劍舞：90','遠離萬象鬥氣圈','遠離空鳴拳','未習得團減','遠離投盾','遠離聖靈','遠離貫穿尖','遠離飛蛇之牙',
  '策動','武裝解除','昏亂','抗死','牽制',
- 'Enable','Burst','AOE','AI','MP','120 Burst','60 Burst'])
+ '自動坦克減傷','自動召喚寶石獸','自動召喚仙女','Enable','Burst','AOE','AI','MP','120 Burst','60 Burst'])
 # Dynamic party mitigation: exact named skills from actual source plus the
 # localized variants and displayed +N suffix for multi-skill groups.
 localization={m[0]:m[1] for m in re.findall(r'\["([^"\n]+)"\]\s*=\s*"([^"\n]+)"', (root/'DalamudPlugin/UiZhTw.cs').read_text()+'\n'+(root/'DalamudPlugin/UiZhTw.OfficialActionNames.cs').read_text())}

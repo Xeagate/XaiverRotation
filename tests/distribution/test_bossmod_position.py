@@ -44,7 +44,7 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("usableGeometry && XaiverBossModPositionalPolicy.MayRequest(sameTarget, facing, need, allowProviderGeometry: true)", plugin)
         self.assertIn("HasUsableGeometry(scenePosition, target.Position, target.Rotation)", plugin)
         ui = (SRC / "JobCombatOptionsWindow.cs").read_text()
-        self.assertIn('BossModPosition, "AI身位"', ui)
+        self.assertIn('BossModPosition, floatingOverlay ? "AI" : "AI身位"', ui)
         self.assertIn('Plugin.OpenBossModAiWindow()', ui)
         self.assertNotIn('ProcessCommand("/bmrai ui")', plugin)
         panel = (SRC / "XaiverBossModAiWindow.cs").read_text()

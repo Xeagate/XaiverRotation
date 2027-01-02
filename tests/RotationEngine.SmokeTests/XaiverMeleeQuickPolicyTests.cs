@@ -39,8 +39,12 @@ internal static class XaiverMeleeQuickPolicyTests
             if (scale <= 0 || scale >= 1 || scale * 7 * em > button.X - 2 * MathF.Max(2, .12f * em) + .01f ||
                 scale != XaiverJobCombatWindowFit.UniformLabelScale(labels.Reverse(), em))
                 throw new Exception("Common combat label scale must fit the whole grid and never depend on caption order.");
+            var shortJobLabels=labels.Select(x=>(new System.Numerics.Vector2(2*em,em),x.Item2));
+            if (XaiverJobCombatWindowFit.UniformLabelScale(shortJobLabels,em,7*em)!=scale ||
+                XaiverJobCombatWindowFit.UniformLabelScale(labels,em,7*em)!=scale)
+                throw new Exception("Different job captions at equal dimensions must use the same common reference.");
             var wide = labels.Select(x => (x.Item1, new System.Numerics.Vector2(12*em,button.Y)));
-            if (MathF.Abs(XaiverJobCombatWindowFit.UniformLabelScale(wide,em)-1.35f)>.001f)
+            if (MathF.Abs(XaiverJobCombatWindowFit.UniformLabelScale(wide,em)-XaiverJobCombatWindowFit.TankLabelScale)>.001f)
                 throw new Exception("Common scale should expand together on a wide grid, bounded by readability.");
         }
         if (XaiverJobCombatWindowFit.UniformLabelScale([(new(float.NaN,16),new(100,27))],16)!=0 ||

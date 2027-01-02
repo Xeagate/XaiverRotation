@@ -28,7 +28,7 @@ class PositionalDisplayAlways(unittest.TestCase):
         group=UI.split('positionalGroupStart = buttons.Count;',1)[1].split('void Add(string label',1)[0]
         self.assertIn('Add("真北", DrawAutomaticPositional)',group)
         self.assertIn('Add("", () => ImGui.TableNextColumn())',group)
-        self.assertIn('AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",',group)
+        self.assertIn('AddMelee(XaiverMeleeQuickOption.BossModPosition, floatingOverlay ? "AI" : "AI身位",',group)
         self.assertNotIn('AddPosition()',UI)
         self.assertIn('Describe(XaiverMeleeQuickOption.Position, "身位提示（固定顯示）"',group)
         self.assertNotIn('Checkbox("顯示下一招身位"',AI)

@@ -78,7 +78,7 @@ class JobCombatWindow(unittest.TestCase):
         window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         group = window.split("positionalGroupStart = buttons.Count;", 1)[1].split("void Add(string label", 1)[0]
         self.assertLess(group.index('Add("真北", DrawAutomaticPositional'), group.index('Add("", () => ImGui.TableNextColumn())'))
-        self.assertLess(group.index('Add("", () => ImGui.TableNextColumn())'), group.index('AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",'))
+        self.assertLess(group.index('Add("", () => ImGui.TableNextColumn())'), group.index('AddMelee(XaiverMeleeQuickOption.BossModPosition, floatingOverlay ? "AI" : "AI身位",'))
         self.assertNotIn("AddPosition()", group)
         self.assertIn("ImGui.TableNextRow()", window)
         self.assertIn("(Columns - positionalGroupStart % Columns) % Columns", window)
@@ -104,7 +104,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("? 1 : Columns;", window)
         self.assertIn("ButtonHeightEm * ImGui.GetFontSize()", window)
         self.assertIn("ButtonCount => buttons.Count +", window)
-        self.assertIn('ImGui.CalcTextSize(button.Label == "AI身位" ? "AI身位：只走身位" : button.Label).X', window)
+        self.assertIn('ImGui.CalcTextSize(button.Label == "AI" ? "AI：只走身位" : button.Label == "AI身位" ? "AI身位：只走身位" : button.Label).X', window)
         self.assertIn("buttons[i].Render();", window)
         self.assertIn("if (builtForJob != row || builtForBurstLevel != level)", window)
         self.assertIn("MinimumSize = minimum", window)
@@ -301,7 +301,7 @@ class JobCombatWindow(unittest.TestCase):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text()
         footer = ui.split("FooterText(CombatAutoRotation", 1)[1].split("FooterWrapWidth", 1)[0]
         hint = 'yield return (hint ?? "技能身位：暫無提示", hint is null, true, side);'
-        status = 'yield return ($"AI身位：{badge}{status}", false, true, direction);'
+        status = 'yield return ($"AI：{badge}{status}", false, true, direction);'
         self.assertLess(footer.index(hint), footer.index(status))
         self.assertLess(footer.index(status), footer.index("AvailabilityNotice"))
         self.assertLess(footer.index(hint), footer.index("PendingArea"))

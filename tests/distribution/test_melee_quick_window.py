@@ -15,7 +15,7 @@ class MeleeQuickWindow(unittest.TestCase):
         melee_shared = ui.split('if (XaiverRoleLab.Find(row).Role == "Melee")', 1)[1].split("void Add(string label", 1)[0]
         self.assertIn('Describe(XaiverMeleeQuickOption.Position, "身位提示（固定顯示）"', melee_shared)
         self.assertNotIn('AddPosition();', melee_shared)
-        self.assertIn('AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",', melee_shared)
+        self.assertIn('AddMelee(XaiverMeleeQuickOption.BossModPosition, floatingOverlay ? "AI" : "AI身位",', melee_shared)
         for name in ("Bunshin", "Suiton", "Enshroud", "HarvestMoon", "DualDot", "Drakesbane", "NoBalance", "Pool"):
             key = f"XaiverMeleeQuickOption.{name}"
             self.assertIn(key, shared)
