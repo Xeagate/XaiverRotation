@@ -1,0 +1,156 @@
+using XaiverRotation.Engine;
+unsafe struct ComboState { public float Timer; public uint Action; }
+unsafe struct ActionManager { public ComboState Combo; }
+struct MCHGauge { public int Battery, Heat; public bool IsOverheated; }
+interface IBattleNpc { }
+sealed class Enemy : IBattleNpc { }
+static class Plugin
+{
+    internal static class JobGauges { internal static MCHGauge Gauge; internal static T Get<T>() => (T)(object)Gauge; }
+    internal static class ObjectTable { internal static bool Exists=true; internal static object? SearchById(ulong _) => Exists ? new Enemy():null; }
+}
+static class XaiverPveTarget { internal static bool Valid=true; internal static bool CanDamage(IBattleNpc _) => Valid; }
+static class XaiverNativeHostileRange { internal static bool Valid=true; internal static bool Allows(uint row,ulong id)=>Valid; internal static bool OrdinaryGcdAllows(uint row,ulong id)=>Valid; }
+static class XaiverOrdinaryGcdQueue { internal static bool Active; }
+struct BurstTracker { public bool CanStart(long now)=>true; }
+unsafe class Replay
+{
+    const uint AirAnchorRow=16500; const ulong NoExplicitTarget=0xE0000000; ulong targetId=123;
+    const uint Drill=16498;
+    bool UseAreaTools;
+    float? anchorTime, drillTime;
+    bool anchorPermission, drillPermission, comboPermission, saw, excavator, anchorLegal, drillLegal, comboLegal;
+    uint anchorAdjusted;
+    int drillCharges;
+    List<uint> sent=new();
+    BurstTracker doubleBurst;
+    uint SkillRow(string name)=>name switch {"Split Shot"=>2866,"Heated Split Shot"=>7411,"Slug Shot"=>2868,"Heated Slug Shot"=>7412,"Clean Shot"=>2873,"Heated Clean Shot"=>7413,_=>0};
+    uint ResolveAction(ActionManager* manager,string root,string upgraded,uint requiredRow)
+    {
+        if(root=="Hot Shot")return anchorPermission && (requiredRow==0 || requiredRow==anchorAdjusted)?anchorAdjusted:0;
+        return comboPermission?SkillRow(upgraded):0;
+    }
+    float? ReadWeaponToolRecast(ActionManager* manager,uint row)=>row==AirAnchorRow?anchorTime:null;
+    bool IsToolReady(ActionManager* manager,string root,string upgrade,bool charged=false,uint requiredRow=0,float secondsUntilGcd=0)
+    {
+        bool Due(float? t)=>t==0 || (t.HasValue && XaiverBatteryPlanner.RecastFinishesBeforeNextGcd(t.Value,secondsUntilGcd));
+        if(root=="Hot Shot")return anchorPermission && anchorLegal && anchorAdjusted==AirAnchorRow && Due(anchorTime);
+        if(root=="Drill")return drillPermission && drillLegal && (drillCharges>0 || Due(drillTime));
+        return comboPermission && comboLegal;
+    }
+    bool TryUse(ActionManager* manager,string root,string upgrade,ulong target,bool charged=false,uint requiredRow=0)
+    {
+        uint row=0;
+        if(root=="Hot Shot" && anchorPermission && anchorLegal && anchorTime==0 && anchorAdjusted==AirAnchorRow &&
+            Plugin.JobGauges.Gauge.Battery<=80 && XaiverNativeHostileRange.Valid && XaiverPveTarget.Valid && Plugin.ObjectTable.Exists)row=AirAnchorRow;
+        if(root=="Drill" && drillPermission && drillLegal && (drillCharges>0 || drillTime==0))row=Drill;
+        if(row==0)return false;
+        sent.Add(row);return true;
+    }
+    bool TrySawTool(ActionManager* manager,int level,XaiverMachinistSawForm form)
+    {
+        if(form==XaiverMachinistSawForm.Excavator && excavator){sent.Add(36981);return true;}
+        if(form==XaiverMachinistSawForm.ChainSaw && saw){sent.Add(25788);return true;}
+        return false;
+    }
+    /*ACTUAL_TOOL*/
+    (bool hyper,bool paired,bool fullmetal) Burst(ActionManager* manager,int level,float nextGcd,bool overheated=false,bool fullmetal=false,bool reassembled=false,bool delay=false)
+    {
+        var protectComboFromHypercharge=/*ACTUAL_COMBO_GUARD*/;
+        var gauge=new MCHGauge{Heat=100,IsOverheated=overheated};
+        bool recurringWindow=true,canWildfire=true,freeHypercharge=false,hasOverheatShot=level>=35,fullMetalReady=fullmetal,
+          delayHyperchargeForTools=delay,yieldOrdinaryToolsForSecond=false,delayHyperchargeForBattery=false,recurringPairSlot=true,
+          trackingRecurringPair=false,preparingOpeningTools=false,yieldFullMetalForSecond=false,preserveForBurst=false,
+          firstRepeatSecond=false,waitingForBarrel=false,preparingFullMetal=false;
+        long now=1,wildfirePendingUntil=0,hyperchargePendingUntil=0;
+        uint GetReadyAction(ActionManager* m,string root,string upgrade,ulong target,bool charged)=>2878;
+        /*ACTUAL_BURST_PREDICATES*/
+        return (canHypercharge,pairedNativeReady,canOpenWildfire);
+    }
+    void Reset()
+    {
+        sent.Clear(); anchorTime=.15f; drillTime=0; drillCharges=1; anchorPermission=drillPermission=comboPermission=anchorLegal=drillLegal=comboLegal=true;
+        anchorAdjusted=AirAnchorRow; saw=excavator=UseAreaTools=false; Plugin.JobGauges.Gauge=new MCHGauge{Battery=80,Heat=100};
+        Plugin.ObjectTable.Exists=XaiverPveTarget.Valid=XaiverNativeHostileRange.Valid=XaiverOrdinaryGcdQueue.Active=true;
+    }
+    static int count,fail;
+    static void Check(bool condition,string name){count++;if(!condition){fail++;Console.WriteLine("FAIL "+name);}}
+    void ToolCase(int level,float gcd,float? air,float? drill,int charges,uint expected,bool handled=true,Action<Replay>? setup=null)
+    {
+        Reset();anchorTime=air;drillTime=drill;drillCharges=charges;setup?.Invoke(this);
+        ActionManager m=default;
+        var result=TryDamageTool(&m,level,gcd);
+        Check(result==handled && (sent.Count==0?0:sent.Single())==expected,$"Tool L{level} GCD{gcd} AA{air} Drill{drill} charge{charges} expected{expected}");
+    }
+    void ComboCase(int level,float gcd,float timer,uint previous,bool expected,Action<Replay>? setup=null,bool overheated=false,bool fullmetal=false,bool reassembled=false,bool delay=false)
+    {
+        Reset(); setup?.Invoke(this); ActionManager m=new(){Combo=new(){Timer=timer,Action=previous}};
+        var result=Burst(&m,level,gcd,overheated,fullmetal,reassembled,delay);
+        Check(result.hyper==expected,$"Hyper L{level} GCD{gcd} combo{timer} prev{previous} expected{expected}");
+        if(!expected && !overheated && !fullmetal && !reassembled && !delay && level>=35 && timer>gcd && timer<=gcd+7.62f && previous!=0 && !UseAreaTools && comboPermission && comboLegal && XaiverNativeHostileRange.Valid && Plugin.ObjectTable.Exists && XaiverPveTarget.Valid)
+            Check(!result.paired,"paired prep also blocked");
+    }
+    public static int Main()
+    {
+        var t=new Replay();
+        foreach(var lvl in new[]{76,90,93,94,100})
+        foreach(var gcd in new[]{.10f,.20f,.35f,.50f})
+        {
+            t.ToolCase(lvl,gcd,gcd/2,0,1,0);
+            t.ToolCase(lvl,gcd,gcd/2,gcd/3,0,0);
+            t.ToolCase(lvl,gcd,gcd/2,0,2,0);
+            t.ToolCase(lvl,0,0,0,1,AirAnchorRow);
+            t.ToolCase(lvl,gcd,gcd+.1f,0,1,Drill);
+            t.ToolCase(lvl,gcd,null,0,1,Drill);
+            t.ToolCase(lvl,gcd,gcd/2,0,1,Drill,setup:x=>x.anchorPermission=false);
+            t.ToolCase(lvl,gcd,gcd/2,0,1,Drill,setup:x=>x.anchorLegal=false);
+            t.ToolCase(lvl,gcd,gcd/2,0,1,Drill,setup:x=>XaiverNativeHostileRange.Valid=false);
+            t.ToolCase(lvl,gcd,gcd/2,0,1,Drill,setup:x=>Plugin.ObjectTable.Exists=false);
+            t.ToolCase(lvl,gcd,gcd/2,0,1,Drill,setup:x=>XaiverPveTarget.Valid=false);
+            t.ToolCase(lvl,gcd,gcd/2,0,1,Drill,setup:x=>XaiverOrdinaryGcdQueue.Active=false);
+            t.ToolCase(lvl,gcd,gcd/2,0,1,Drill,setup:x=>Plugin.JobGauges.Gauge.Battery=90);
+            t.ToolCase(lvl,gcd,gcd/2,0,1,25788,setup:x=>x.saw=true);
+            t.ToolCase(lvl,gcd,gcd/2,0,1,36981,setup:x=>x.excavator=true);
+            t.ToolCase(lvl,gcd,gcd/2,1,0,0,false);
+            t.ToolCase(lvl,gcd,gcd/2,0,1,0,false,setup:x=>x.drillPermission=false);
+        }
+        t.ToolCase(75,.35f,.1f,0,1,Drill);
+        // Actual same-replay early reservation -> true-ready handoff; no GCD queued early.
+        t.Reset(); ActionManager pulse=default;
+        Check(t.TryDamageTool(&pulse,100,.35f) && t.sent.Count==0,"early hold");
+        XaiverOrdinaryGcdQueue.Active=false; t.anchorTime=0;
+        Check(t.TryDamageTool(&pulse,100,0) && t.sent.SequenceEqual(new[]{AirAnchorRow}),"true-ready Air Anchor once");
+        t.Reset(); pulse.Combo=new(){Timer=4,Action=7412};
+        var blocked=t.Burst(&pulse,100,1.4f,fullmetal:true);
+        Check(!blocked.hyper && !blocked.paired && !blocked.fullmetal,"no full-metal/Wildfire pre-pair when it would force combo loss");
+        pulse.Combo.Timer=30;
+        Check(t.Burst(&pulse,100,1.4f,fullmetal:true).fullmetal,"normal full-metal pair when combo time sufficient");
+        pulse.Combo.Action=7411;
+        Check(t.Burst(&pulse,100,1.4f).hyper,"native continuation refreshed then Hypercharge allowed");
+        foreach(var lvl in new[]{35,45,58,76,100})
+        foreach(var prev in new uint[]{2866,7411,2868,7412})
+        foreach(var gcd in new[]{.95f,1.4f,2.4f})
+        {
+            t.ComboCase(lvl,gcd,gcd+.5f,prev,false);
+            t.ComboCase(lvl,gcd,gcd+7.5f,prev,false);
+            t.ComboCase(lvl,gcd,gcd+8f,prev,true);
+            t.ComboCase(lvl,gcd,gcd,prev,true);
+            t.ComboCase(lvl,gcd,0,prev,true);
+            t.ComboCase(lvl,gcd,float.NaN,prev,true);
+            t.ComboCase(lvl,gcd,gcd+.5f,prev,true,setup:x=>x.UseAreaTools=true);
+            t.ComboCase(lvl,gcd,gcd+.5f,prev,true,setup:x=>x.comboPermission=false);
+            t.ComboCase(lvl,gcd,gcd+.5f,prev,true,setup:x=>x.comboLegal=false);
+            t.ComboCase(lvl,gcd,gcd+.5f,prev,true,setup:x=>XaiverNativeHostileRange.Valid=false);
+            t.ComboCase(lvl,gcd,gcd+.5f,prev,true,setup:x=>Plugin.ObjectTable.Exists=false);
+            t.ComboCase(lvl,gcd,gcd+.5f,prev,true,setup:x=>XaiverPveTarget.Valid=false);
+        }
+        t.ComboCase(100,1.4f,3f,0,true);
+        t.ComboCase(100,1.4f,3f,999,true);
+        t.ComboCase(100,1.4f,3f,7412,false,overheated:true);
+        t.ComboCase(100,1.4f,3f,7412,false,fullmetal:true);
+        t.ComboCase(100,1.4f,3f,7412,false,reassembled:true);
+        t.ComboCase(100,1.4f,3f,7412,false,delay:true);
+        Console.WriteLine($"Exact Machinist route checks {count-fail}/{count}; failed {fail}");
+        return fail==0?0:1;
+    }
+}

@@ -1,5 +1,20 @@
 [
 {
+  "Version": "0.1.481.0",
+  "Date": "2027-01-02",
+  "Title": "機工士空氣錨優先與超荷連擊保護",
+  "Fixes": [
+    "空氣錨與鑽頭同時即將完成冷卻，且空氣錨確定能在下一個 GCD 就緒時，不讓提前送技的鑽頭先搶走該次 GCD。保留一般原生合法性、電量防溢出、工具/起手優先及既有爆發設定。",
+    "超荷前若已確認可延續的原生連擊會因五個短 GCD 而過期，先保留連擊，避免為了超荷或其野火配對而斷技；已開超荷、足夠連擊時間、低等級路徑不受影響。"
+  ],
+  "Changes": [
+    "Machinist: bounded next-GCD Air Anchor reservation and exact live combo expiry protection before short-GCD Hypercharge. No forced native action or other job changes."
+  ],
+  "Testing": [
+    "正式 .479 來源原生替身重播889/1192→1192/1192；機工士全循環 source audit、完整引擎回歸、既有充能/低等級/重整及分發744項通過。未操作玩家遊戲，實戰仍待確認。"
+  ]
+},
+{
     "Version": "0.1.480.0",
     "Date": "2027-01-02",
     "Title": "戰技懸浮窗統一可讀字級",

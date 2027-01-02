@@ -17,6 +17,13 @@ public static class XaiverMachinistFiller
         return XaiverMachinistFillerStep.Split;
     }
 
+    // Five 1.5-second Heat Blast/Blazing Shot GCDs displace the next
+    // ordinary combo continuation by 7.5 seconds. Only protect a combo
+    // which is still reachable at the next actual GCD.
+    public static bool ComboWouldExpireDuringHypercharge(float comboSeconds, float nextGcd) =>
+        float.IsFinite(comboSeconds) && float.IsFinite(nextGcd) && nextGcd is > 0 and <= 5 &&
+        comboSeconds > nextGcd && comboSeconds <= nextGcd + 7.5f + .12f;
+
     // One Drill charge with room before the next recharge is flexible for one GCD.
     // At 90+ battery, leave this optional reordering to the burst/resource policy.
     public static bool CanSaveExpiringClean(float comboSeconds, float nextGcd, float normalGcd,
